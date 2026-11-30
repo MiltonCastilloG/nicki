@@ -17,7 +17,7 @@ Paths + registry teardown + worktree delete. Run **after** integrate (archive al
 Missing → return the question in `open_questions` and stop.
 
 1. Path → absolute. Dir exist?
-2. `slug` = final folder name.
+2. `slug` = `task.slug` in status or the `global-status.json` entry's `slug` — not the folder name (`<project>-<slug>`).
 3. `repo_root` — project git root: `projects.<project>.path` in `nicki-workspace.yaml`, resolved from `workspace_root` (`nicki` → workspace root; nested → `projects/<project>`). `<project>` = `task.project` in status or the `global-status.json` entry. Ambiguous → return the candidates as a question and stop.
 4. `workspace_root` — dir with `global-status.json`.
 5. `archive_dir` = `docs/archive/<slug>/` under `repo_root`.
@@ -46,7 +46,7 @@ workflow-runtime/skills/close-scope/scripts/teardown-worktree.sh "<repo_root>" "
 
 Script steps:
 
-1. `rm -rf` the worktree path (skip if already missing)
+1. `rm -rf` the worktree path (skip if already missing). An existing path that is not a linked worktree of `repo_root` → exit 1, nothing deleted
 2. `git worktree prune` at project git root
 3. `git branch -D <branch>` when the branch is not checked out in any remaining worktree
 

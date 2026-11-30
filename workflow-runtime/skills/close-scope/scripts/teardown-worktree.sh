@@ -17,6 +17,9 @@ resolve_abs() {
 }
 
 WT_ABS="$(resolve_abs "$WT_INPUT")"
+if [[ -d "$WT_ABS" ]]; then
+  WT_ABS="$(cd "$WT_ABS" && pwd -P)" # git lists real paths
+fi
 
 GIT_ROOT=""
 if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
@@ -27,13 +30,20 @@ BRANCH=""
 if [[ -n "$GIT_ROOT" ]]; then
   BRANCH="$(
     git -C "$GIT_ROOT" worktree list --porcelain | awk -v wt="$WT_ABS" '
-      $1 == "worktree" { path = $2; branch = "" }
+      $1 == "worktree" { path = substr($0, 10); branch = "" }
       $1 == "branch" && path == wt { sub("refs/heads/", "", $2); print $2; exit }
     '
   )"
 fi
 
 if [[ -d "$WT_ABS" ]]; then
+  # Delete only a linked worktree of this repo (the first listed is the main checkout).
+  if [[ -z "$GIT_ROOT" ]] || ! git -C "$GIT_ROOT" worktree list --porcelain |
+    awk '$1 == "worktree" && ++n > 1 { print substr($0, 10) }' |
+    grep -xF -- "$WT_ABS" >/dev/null; then
+    echo "error: $WT_ABS is not a linked worktree of $ROOT; nothing deleted" >&2
+    exit 1
+  fi
   rm -rf -- "$WT_ABS"
   echo "removed: $WT_ABS"
 else
@@ -49,7 +59,7 @@ git -C "$GIT_ROOT" worktree prune
 echo "pruned: worktree registrations"
 
 if [[ -n "$BRANCH" ]]; then
-  if git -C "$GIT_ROOT" worktree list --porcelain | grep -q "branch refs/heads/${BRANCH}"; then
+  if git -C "$GIT_ROOT" worktree list --porcelain | grep -xF -- "branch refs/heads/${BRANCH}" >/dev/null; then
     echo "skip branch delete: ${BRANCH} still checked out in another worktree"
   elif git -C "$GIT_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH}"; then
     git -C "$GIT_ROOT" branch -D "$BRANCH"
