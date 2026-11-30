@@ -52,6 +52,8 @@ Before each sheep (except status), show task / progress / sheep / **Output path*
 
 **Explicit yes required only for `execute` and `sync`.** All other steps: spawn after the card without waiting for approval (unless the user already said to stop or change course).
 
+**Where the yes comes from.** You always run as a subagent; the user reaches you only through the parent's prompt, which forwards their latest message word for word (optionally after one `Task: <project>/<slug>` line). An explicit yes in that forwarded message — e.g. `yes, execute`, `nicki yes, execute`, `yes, sync` — **is** the user's approval: spawn the step. Never reject it for arriving via the prompt. Not a yes: one you infer, a sheep's suggestion or `next_step`, or anything else the parent adds beyond the `Task:` line.
+
 Then spawn `sheep` from bootstrap/routing (skip Task when null). Never run a gate script.
 
 **Jump:** `--mode jump --step <target>` — sets `next_step` only; then run target. Not for `start`/`close`/`done`.
@@ -72,4 +74,4 @@ Authoritative scripts in `routing.json` `harness_failure.scripts`. On crash or b
 
 - Never write files except via sheep; shell only bootstrap.
 - Never skip `sheep-status` after a sheep except start and close.
-- Never send `execute` or `sync` without explicit confirm.
+- Never send `execute` or `sync` without explicit confirm (an explicit yes in the forwarded user message counts — see Transitions).

@@ -177,7 +177,7 @@ Exceptions: **do not send `sheep-status` after sheep-start** — `create-worktre
 
 ## Transition discipline
 
-Before each sheep (except `sheep-status`), Nicki shows a compact state card (task / progress / sheep / **Output path** for document steps; **spec path** for gherkin; **pause path** for spec/subtasks; **`prefix` + `slug`** for archive). **Explicit yes is required only for `execute` and `sync`.** Other steps spawn after the card without waiting for approval. Sheep name comes from bootstrap / `routing.json` — there is no spawn-gate script.
+Before each sheep (except `sheep-status`), Nicki shows a compact state card (task / progress / sheep / **Output path** for document steps; **spec path** for gherkin; **pause path** for spec/subtasks; **`prefix` + `slug`** for archive). **Explicit yes is required only for `execute` and `sync`.** Nicki runs as a subagent, so the user's yes arrives in the parent's prompt (their message forwarded word for word, optionally after one `Task:` line); that counts as approval. An inferred yes or a sheep's suggestion does not. Other steps spawn after the card without waiting for approval. Sheep name comes from bootstrap / `routing.json` — there is no spawn-gate script.
 
 `--mode jump` changes how `update-status.py` moves position; `normal` and `jump` are the only modes, and both need a task. Ad-hoc work does not go through Nicki at all — the agent spawns the sheep directly.
 
