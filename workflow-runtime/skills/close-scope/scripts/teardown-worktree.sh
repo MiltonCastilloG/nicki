@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Remove task worktree, prune git registration, delete local feature branch.
 # Only sheep-close should call this (via close-scope §3).
-# Usage: teardown-worktree.sh <workspace_root> <worktree_path>
+# Usage: teardown-worktree.sh <repo_root> <worktree_path>
 set -euo pipefail
 
-ROOT="${1:?workspace root}"
+ROOT="${1:?repo root}"
 WT_INPUT="${2:?worktree path}"
 
 resolve_abs() {

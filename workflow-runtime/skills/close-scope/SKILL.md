@@ -18,7 +18,7 @@ Missing → return the question in `open_questions` and stop.
 
 1. Path → absolute. Dir exist?
 2. `slug` = final folder name.
-3. `repo_root` — project git root: parent of `projects/<project>/worktrees/<slug>`, or parent of legacy `worktrees/<slug>`. Ambiguous → return the candidates as a question and stop.
+3. `repo_root` — project git root: `projects.<project>.path` in `nicki-workspace.yaml`, resolved from `workspace_root` (`nicki` → workspace root; nested → `projects/<project>`). `<project>` = `task.project` in status or the `global-status.json` entry. Ambiguous → return the candidates as a question and stop.
 4. `workspace_root` — dir with `global-status.json`.
 5. `archive_dir` = `docs/archive/<slug>/` under `repo_root`.
 
@@ -41,7 +41,7 @@ Prereq: integrate done + unregister done (or skip). Nicki confirm: delete worktr
 Capture the task branch from `git worktree list` **before** delete (needed when the folder is already gone but registration is `prunable`).
 
 ```bash
-workflow-runtime/skills/close-scope/scripts/teardown-worktree.sh "<workspace_root>" "<worktree_path>"
+workflow-runtime/skills/close-scope/scripts/teardown-worktree.sh "<repo_root>" "<worktree_abs_path>"
 ```
 
 Script steps:
