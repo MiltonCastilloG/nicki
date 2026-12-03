@@ -142,13 +142,36 @@ def _scan_hooks(root: Path, failures: list[str]) -> None:
         _check(root, source, lineno, path, failures)
 
 
-def run(root: Path) -> None:
+def _assert_clean(scan, root: Path) -> None:
     failures: list[str] = []
-    _scan_markdown(root, failures)
-    _scan_routing(root, failures)
-    _scan_permissions(root, failures)
-    _scan_hooks(root, failures)
-
+    scan(root, failures)
     if failures:
         raise AssertionError("\n".join(failures))
-    print("smoke-path-resolution: ok")
+
+
+def test_given_the_agent_and_skill_markdown_when_scanned_then_every_runtime_path_resolves(
+    root: Path,
+) -> None:
+    """Given the agent and skill markdown, when scanned, then every runtime path resolves."""
+    _assert_clean(_scan_markdown, root)
+
+
+def test_given_the_routing_file_when_scanned_then_every_harness_script_route_resolves(
+    root: Path,
+) -> None:
+    """Given the routing file, when scanned, then every harness script route resolves."""
+    _assert_clean(_scan_routing, root)
+
+
+def test_given_the_cursor_permissions_when_scanned_then_every_allowlisted_path_resolves(
+    root: Path,
+) -> None:
+    """Given the cursor permissions, when scanned, then every allowlisted path resolves."""
+    _assert_clean(_scan_permissions, root)
+
+
+def test_given_the_cursor_hooks_when_scanned_then_every_hook_command_path_resolves(
+    root: Path,
+) -> None:
+    """Given the cursor hooks, when scanned, then every hook command path resolves."""
+    _assert_clean(_scan_hooks, root)

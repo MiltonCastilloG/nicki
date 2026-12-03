@@ -35,22 +35,31 @@ def _append(append: Path, root: Path, worktree: Path, *, route: str, stdout: str
         raise AssertionError(f"fail: append-error exited {proc.returncode}: {proc.stderr}")
 
 
-def run(root: Path) -> None:
+def _worktree(td: str) -> tuple[Path, Path]:
+    worktree = Path(td) / "wt"
+    (worktree / "current-task/specs").mkdir(parents=True)
+    return worktree, worktree / "current-task/specs/errors.json"
+
+
+def _first_append(append: Path, root: Path, worktree: Path) -> None:
+    _append(
+        append,
+        root,
+        worktree,
+        route="workflow-runtime/skills/nicki/scripts/bootstrap-context.py",
+        stdout='{"active_task":"t-demo"}',
+        errors='["missing field: next_step"]',
+    )
+
+
+def test_given_no_errors_file_when_append_error_runs_once_then_a_complete_errors_v1_entry_is_written(
+    root: Path,
+) -> None:
+    """Given no errors file, when append error runs once, then a complete errors v1 entry is written."""
     append = script(root, "workflow-runtime/skills/errors-recording/scripts/append-error.py")
-
     with tempfile.TemporaryDirectory() as td:
-        worktree = Path(td) / "wt"
-        (worktree / "current-task/specs").mkdir(parents=True)
-        errors = worktree / "current-task/specs/errors.json"
-
-        _append(
-            append,
-            root,
-            worktree,
-            route="workflow-runtime/skills/nicki/scripts/bootstrap-context.py",
-            stdout='{"active_task":"t-demo"}',
-            errors='["missing field: next_step"]',
-        )
+        worktree, errors = _worktree(td)
+        _first_append(append, root, worktree)
         if not errors.is_file():
             raise AssertionError("fail: errors.json missing after first append")
 
@@ -65,8 +74,16 @@ def run(root: Path) -> None:
         missing += [f"actual.{k}" for k in ACTUAL_KEYS if k not in entry.get("actual", {})]
         if missing:
             raise AssertionError(f"fail: entry missing keys: {missing}")
-        print("ok: first append writes a complete errors.v1 entry")
 
+
+def test_given_an_errors_file_with_one_entry_when_append_error_runs_again_then_a_distinct_entry_is_added(
+    root: Path,
+) -> None:
+    """Given an errors file with one entry, when append error runs again, then a distinct entry is added."""
+    append = script(root, "workflow-runtime/skills/errors-recording/scripts/append-error.py")
+    with tempfile.TemporaryDirectory() as td:
+        worktree, errors = _worktree(td)
+        _first_append(append, root, worktree)
         _append(
             append,
             root,
@@ -83,6 +100,3 @@ def run(root: Path) -> None:
         routes = [f["script_route"] for f in data["failures"]]
         if routes[0] == routes[1]:
             raise AssertionError("fail: second append should record its own script route")
-        print("ok: second append preserves the first and records a distinct entry")
-
-    print("smoke-errors-append: ok")

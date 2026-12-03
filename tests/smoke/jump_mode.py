@@ -32,27 +32,36 @@ def _put(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def run(root: Path) -> None:
-    update = script(root, "workflow-runtime/skills/current-task-update/scripts/update-status.py")
+def _update(root: Path) -> Path:
+    return script(root, "workflow-runtime/skills/current-task-update/scripts/update-status.py")
 
+
+def _seeded_gherkin_wt(update: Path, root: Path, tmpdir: Path) -> Path:
+    wt = tmpdir / "to-subtasks"
+    wt.mkdir()
+    _put(wt / "current-task/story.md", "# Story\n")
+    seed = _summary(
+        wt,
+        "seed.json",
+        {
+            "completed_step": "gherkin",
+            "artifact": "current-task/story.md",
+            "task": {"original": "demo", "slug": "demo"},
+        },
+    )
+    proc, _ = _write(update, root, wt, seed, "--step", "gherkin")
+    if proc.returncode != 0:
+        raise AssertionError(f"fail: seed: {proc.stdout}{proc.stderr}")
+    return wt
+
+
+def test_given_a_worktree_after_gherkin_when_jumping_to_subtasks_without_an_artifact_then_only_next_step_moves_and_the_side_effect_is_logged(
+    root: Path,
+) -> None:
+    """Given a worktree after gherkin, when jumping to subtasks without an artifact, then only next step moves and the side effect is logged."""
+    update = _update(root)
     with tempfile.TemporaryDirectory() as tmp:
-        tmpdir = Path(tmp)
-
-        wt = tmpdir / "to-subtasks"
-        wt.mkdir()
-        _put(wt / "current-task/story.md", "# Story\n")
-        seed = _summary(
-            wt,
-            "seed.json",
-            {
-                "completed_step": "gherkin",
-                "artifact": "current-task/story.md",
-                "task": {"original": "demo", "slug": "demo"},
-            },
-        )
-        proc, _ = _write(update, root, wt, seed, "--step", "gherkin")
-        if proc.returncode != 0:
-            raise AssertionError(f"fail: seed: {proc.stdout}{proc.stderr}")
+        wt = _seeded_gherkin_wt(update, root, Path(tmp))
 
         before = _status(wt)
         before_current = (before.get("task") or {}).get("current_step")
@@ -100,13 +109,27 @@ def run(root: Path) -> None:
         if not effects or effects[-1].get("mode") != "jump" or effects[-1].get("artifact") is not None:
             raise AssertionError(f"fail: jump side_effect should log artifact null: {effects}")
 
-        # Jump to close still rejected.
+
+def test_given_a_worktree_after_gherkin_when_jumping_to_close_then_the_write_is_rejected(
+    root: Path,
+) -> None:
+    """Given a worktree after gherkin, when jumping to close, then the write is rejected."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt = _seeded_gherkin_wt(update, root, Path(tmp))
+        jump = _summary(wt, "jump.json", {"open_questions": []})
         proc, out = _write(update, root, wt, jump, "--step", "close", "--mode", "jump")
         if proc.returncode != 1:
             raise AssertionError(f"fail: jump close should be rejected: {out}")
 
-        # Execute normal write with omitted artifact does not create executions/*.json.
-        wt2 = tmpdir / "no-execution"
+
+def test_given_a_worktree_after_subtasks_when_execute_writes_normally_without_an_artifact_then_no_execution_pointer_or_directory_appears(
+    root: Path,
+) -> None:
+    """Given a worktree after subtasks, when execute writes normally without an artifact, then no execution pointer or directory appears."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt2 = Path(tmp) / "no-execution"
         wt2.mkdir()
         seed2 = _summary(
             wt2,
@@ -129,5 +152,3 @@ def run(root: Path) -> None:
             raise AssertionError("fail: execute must not set artifacts.execution")
         if (wt2 / "current-task/executions").exists():
             raise AssertionError("fail: execute must not create executions/")
-
-    print("smoke-jump-mode: ok")

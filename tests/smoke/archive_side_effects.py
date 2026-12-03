@@ -20,7 +20,10 @@ NEEDLES = (
 )
 
 
-def run(root: Path) -> None:
+def test_given_the_archive_skill_and_format_docs_when_read_then_side_effects_language_is_present(
+    root: Path,
+) -> None:
+    """Given the archive skill and format docs, when read, then side effects language is present."""
     failures: list[str] = []
     for rel, needle in NEEDLES:
         text = (root / rel).read_text(encoding="utf-8")
@@ -29,4 +32,3 @@ def run(root: Path) -> None:
 
     if failures:
         raise AssertionError("\n".join(failures))
-    print("smoke-archive-side-effects: ok")

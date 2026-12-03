@@ -54,7 +54,10 @@ def _fixture(base: Path) -> tuple[Path, Path]:
     return workspace, worktree
 
 
-def run(root: Path) -> None:
+def test_given_a_task_worktree_when_bootstrap_context_runs_then_it_emits_a_valid_position_contract_without_readiness(
+    root: Path,
+) -> None:
+    """Given a task worktree, when bootstrap context runs, then it emits a valid position contract without readiness."""
     validate = script(root, "workflow-runtime/skills/nicki/scripts/validate-harness-stdout.py")
     required = ("active_task", "status_path", "current_step", "next_step", "sheep")
 
@@ -89,5 +92,3 @@ def run(root: Path) -> None:
         )
         if v.returncode != 0:
             raise AssertionError(f"fail: validate harness: {v.stdout}{v.stderr}")
-
-    print("smoke-bootstrap-contract: ok")

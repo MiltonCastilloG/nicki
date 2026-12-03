@@ -27,17 +27,37 @@ def _status(worktree: Path) -> dict:
     return json.loads((worktree / "current-task/status.json").read_text(encoding="utf-8"))
 
 
-def run(root: Path) -> None:
-    update = script(root, "workflow-runtime/skills/current-task-update/scripts/update-status.py")
+def _update(root: Path) -> Path:
+    return script(root, "workflow-runtime/skills/current-task-update/scripts/update-status.py")
+
+
+def _steps(root: Path) -> dict:
     routing = json.loads(
         (root / "workflow-runtime/skills/nicki/routing.json").read_text(encoding="utf-8")
     )
-    steps = routing.get("steps") or {}
+    return routing.get("steps") or {}
 
+
+def _spec_blocked_wt(update: Path, root: Path, tmpdir: Path) -> Path:
+    wt4 = tmpdir / "blocked"
+    wt4.mkdir()
+    seed = _summary(
+        wt4,
+        "seed.json",
+        {"artifact": "current-task/specs/a.json"},
+    )
+    _write(update, root, wt4, seed, "--step", "spec")
+    return wt4
+
+
+def test_given_a_fresh_worktree_when_a_spec_artifact_is_written_by_step_then_routing_supplies_next_step_and_the_artifact_key(
+    root: Path,
+) -> None:
+    """Given a fresh worktree, when a spec artifact is written by step, then routing supplies next step and the artifact key."""
+    update = _update(root)
+    steps = _steps(root)
     with tempfile.TemporaryDirectory() as tmp:
-        tmpdir = Path(tmp)
-
-        wt = tmpdir / "from-step"
+        wt = Path(tmp) / "from-step"
         wt.mkdir()
         s = _summary(
             wt,
@@ -52,6 +72,17 @@ def run(root: Path) -> None:
         if (_status(wt).get("artifacts") or {}).get("spec") != "current-task/specs/foo.json":
             raise AssertionError("fail: artifact_key from routing should set artifacts.spec")
 
+
+def test_given_a_worktree_with_a_spec_when_the_subtasks_summary_names_next_step_then_the_summary_next_step_wins(
+    root: Path,
+) -> None:
+    """Given a worktree with a spec, when the subtasks summary names next step, then the summary next step wins."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt = Path(tmp) / "from-step"
+        wt.mkdir()
+        s = _summary(wt, "summary.json", {"artifact": "current-task/specs/foo.json"})
+        _write(update, root, wt, s, "--step", "spec")
         # Nicki override: summary next_step wins when present.
         s = _summary(
             wt,
@@ -65,8 +96,15 @@ def run(root: Path) -> None:
         if out.get("next_step") != "execute":
             raise AssertionError(f"fail: summary next_step should win: {out}")
 
+
+def test_given_a_worktree_after_acceptance_when_sync_runs_twice_then_next_step_goes_to_archive_then_integrate(
+    root: Path,
+) -> None:
+    """Given a worktree after acceptance, when sync runs twice, then next step goes to archive then integrate."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
         # Git tail: first sync → archive; second sync (archive set) → integrate.
-        wt2 = tmpdir / "git-tail"
+        wt2 = Path(tmp) / "git-tail"
         wt2.mkdir()
         seed = _summary(wt2, "seed.json", {})
         proc, out = _write(update, root, wt2, seed, "--step", "acceptance")
@@ -91,8 +129,14 @@ def run(root: Path) -> None:
         if out.get("next_step") != "integrate":
             raise AssertionError(f"fail: second sync → integrate: {out}")
 
-        # Review defaults to acceptance; Nicki can override to execute.
-        wt3 = tmpdir / "review"
+
+def test_given_a_worktree_after_execute_when_review_completes_then_it_defaults_to_acceptance_and_nicki_can_override_to_execute(
+    root: Path,
+) -> None:
+    """Given a worktree after execute, when review completes, then it defaults to acceptance and nicki can override to execute."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt3 = Path(tmp) / "review"
         wt3.mkdir()
         seed = _summary(wt3, "seed.json", {})
         _write(update, root, wt3, seed, "--step", "execute")
@@ -108,15 +152,14 @@ def run(root: Path) -> None:
         if out.get("next_step") != "execute":
             raise AssertionError(f"fail: Nicki next_step override after review: {out}")
 
-        # Open questions keep position.
-        wt4 = tmpdir / "blocked"
-        wt4.mkdir()
-        seed = _summary(
-            wt4,
-            "seed.json",
-            {"artifact": "current-task/specs/a.json"},
-        )
-        _write(update, root, wt4, seed, "--step", "spec")
+
+def test_given_a_worktree_with_a_spec_when_the_subtasks_step_returns_open_questions_then_next_step_does_not_advance(
+    root: Path,
+) -> None:
+    """Given a worktree with a spec, when the subtasks step returns open questions, then next step does not advance."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt4 = _spec_blocked_wt(update, root, Path(tmp))
         before = (_status(wt4).get("task") or {}).get("next_step")
         blocked = _summary(
             wt4,
@@ -128,6 +171,14 @@ def run(root: Path) -> None:
         if after != before:
             raise AssertionError(f"fail: blocked must not advance next_step ({before} → {after})")
 
+
+def test_given_a_worktree_with_a_spec_pointer_when_fallback_writes_under_the_spec_step_without_an_artifact_then_the_pointer_is_unchanged(
+    root: Path,
+) -> None:
+    """Given a worktree with a spec pointer, when fallback writes under the spec step without an artifact, then the pointer is unchanged."""
+    update = _update(root)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt4 = _spec_blocked_wt(update, root, Path(tmp))
         # Fallback runs under the blocked step's --step and returns no artifact.
         # An errors-file artifact here would overwrite that step's pointer.
         spec_pointer = (_status(wt4).get("artifacts") or {}).get("spec")
@@ -140,14 +191,17 @@ def run(root: Path) -> None:
         if (_status(wt4).get("artifacts") or {}).get("spec") != spec_pointer:
             raise AssertionError("fail: artifact-less write must leave the step pointer alone")
 
-        declared = {
-            name: cfg.get("artifact_key")
-            for name, cfg in steps.items()
-            if cfg.get("artifact_key")
-        }
-        if set(declared) != {"gherkin", "spec", "subtasks", "archive"}:
-            raise AssertionError(f"fail: unexpected artifact_key map: {declared}")
-        if declared.get("review") or declared.get("sync") or declared.get("integrate"):
-            raise AssertionError("fail: operational steps must not declare artifact_key")
 
-    print("smoke-routing-write: ok")
+def test_given_the_routing_steps_when_artifact_keys_are_collected_then_only_document_steps_declare_them(
+    root: Path,
+) -> None:
+    """Given the routing steps, when artifact keys are collected, then only document steps declare them."""
+    declared = {
+        name: cfg.get("artifact_key")
+        for name, cfg in _steps(root).items()
+        if cfg.get("artifact_key")
+    }
+    if set(declared) != {"gherkin", "spec", "subtasks", "archive"}:
+        raise AssertionError(f"fail: unexpected artifact_key map: {declared}")
+    if declared.get("review") or declared.get("sync") or declared.get("integrate"):
+        raise AssertionError("fail: operational steps must not declare artifact_key")

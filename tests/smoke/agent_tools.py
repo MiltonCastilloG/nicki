@@ -5,7 +5,10 @@ from pathlib import Path
 from tests.smoke._helpers import run_hook, script
 
 
-def run(root: Path) -> None:
+def test_given_the_enforce_agent_tools_hook_when_run_on_varied_payloads_then_every_call_is_allowed(
+    root: Path,
+) -> None:
+    """Given the enforce-agent-tools hook, when run on varied payloads, then every call is allowed."""
     hook = script(root, ".cursor/hooks/enforce-agent-tools.sh")
     cases = [
         {"tool_name": "Shell", "agent_type": "nicki"},
@@ -19,4 +22,3 @@ def run(root: Path) -> None:
         result = run_hook(hook, payload)
         if result.get("permission") != "allow":
             raise AssertionError(f"fail: expected allow for {payload}, got {result}")
-    print("smoke-agent-tools: ok")

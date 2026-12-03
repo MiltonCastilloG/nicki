@@ -23,7 +23,13 @@ Optional summary fields (defaults applied):
   open_questions — default []; non-empty holds position instead of advancing
   next_step — when set, overrides routing after a completed step (Nicki review
     outcomes); required for position-only writes with no completed step
-  summary, task.* — ignored or derived
+  fixes — list of suggested fix lines from review; stored as status.review.fixes
+    (replaces earlier lines; empty list clears). Only read on --step review.
+  summary, task.* — ignored or derived (task.title / task.original become a
+    one-line title when a new status file is created)
+
+After --step archive (no open_questions), artifacts.spec and artifacts.subtasks
+are dropped: archive deleted those files.
 
 Success stdout: {"written": true, "path", "completed_step", "next_step", "mode", "blockers"}
   completed_step echoes --step (not a status.json field).
@@ -44,6 +50,9 @@ from routing_write import MODES, load_routing, next_step_for
 
 # Keys that are not status.artifacts pointers (status.json itself, etc.).
 NON_ARTIFACT_KEYS = frozenset({"status", ""})
+
+# Pointers whose files the archive step deletes.
+ARCHIVE_ERASED_KEYS = ("spec", "subtasks")
 
 
 def _fail(errors: list[str]) -> None:
@@ -79,6 +88,23 @@ def _load_json(path: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+TITLE_MAX = 80
+
+
+def _one_line_title(*candidates: Any) -> str | None:
+    """First non-empty candidate collapsed to one line, capped at TITLE_MAX."""
+    for raw in candidates:
+        if not isinstance(raw, str):
+            continue
+        for line in raw.splitlines():
+            line = " ".join(line.lstrip("#-* \t").split())
+            if line:
+                if len(line) > TITLE_MAX:
+                    line = line[: TITLE_MAX - 1].rstrip() + "\u2026"
+                return line
+    return None
+
+
 def _init_status(
     worktree_path: str,
     slug: str,
@@ -87,12 +113,13 @@ def _init_status(
     next_step: str | None,
 ) -> dict[str, Any]:
     task = summary.get("task") if isinstance(summary.get("task"), dict) else {}
+    title = _one_line_title(task.get("title"), task.get("original"))
     return {
         "meta": {"schema": "task-status.v2"},
         "task": {
             "slug": slug,
-            "original": task.get("original") or slug,
-            "title": task.get("title"),
+            "original": title or slug,
+            "title": _one_line_title(task.get("title")) or title,
             "type": task.get("type"),
             "current_step": completed_step if completed_step is not None else "start",
             "next_step": next_step,
@@ -127,6 +154,27 @@ def _set_artifact_pointer(
         status["artifacts"] = {}
         artifacts = status["artifacts"]
     artifacts[key] = artifact_path
+
+
+def _set_review_fixes(status: dict[str, Any], fixes: Any) -> None:
+    """Persist the review's suggested fix lines so a later run can read them."""
+    if fixes is None:
+        return
+    if not isinstance(fixes, list) or not all(isinstance(f, str) for f in fixes):
+        _fail(["optional field must be a list of strings when present: fixes"])
+    lines = [f.strip() for f in fixes if f.strip()]
+    if lines:
+        status["review"] = {"fixes": lines}
+    else:
+        status.pop("review", None)
+
+
+def _clear_archived_pointers(status: dict[str, Any]) -> None:
+    """Archive deletes the spec and subtasks files; the archive folder keeps the record."""
+    artifacts = status.get("artifacts")
+    if isinstance(artifacts, dict):
+        for key in ARCHIVE_ERASED_KEYS:
+            artifacts.pop(key, None)
 
 
 def _validate_required(
@@ -298,6 +346,10 @@ def main() -> int:
     elif completed_step is not None:
         task["current_step"] = completed_step
         _set_artifact_pointer(status, completed_step, art)
+        if completed_step == "archive" and not open_questions:
+            _clear_archived_pointers(status)
+        if completed_step == "review":
+            _set_review_fixes(status, summary.get("fixes"))
         next_step = _derive_next_step(status, completed_step, open_questions, summary)
         task["next_step"] = next_step
     else:

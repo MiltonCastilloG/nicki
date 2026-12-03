@@ -8,6 +8,9 @@ from pathlib import Path
 SLUG = "routing-next"
 SCRIPTS_REL = "workflow-runtime/skills/current-task-update/scripts"
 
+EMPTY: dict = {"artifacts": {}}
+ARCHIVED = {"artifacts": {"archive": f"docs/archive/{SLUG}/report.json"}}
+
 
 def _load_resolver(root: Path):
     path = str(root / SCRIPTS_REL)
@@ -22,27 +25,47 @@ def _check(resolve, step: str, status: dict, expected: str | None, label: str) -
     got = resolve(step, status)
     if got != expected:
         raise AssertionError(f"fail: {label} expected {expected!r}, got {got!r}")
-    print(f"ok: {label}")
 
 
-def run(root: Path) -> None:
+def test_given_a_status_without_archive_when_resolving_each_linear_step_then_next_step_follows_routing(
+    root: Path,
+) -> None:
+    """Given a status without archive, when resolving each linear step, then next step follows routing."""
     resolve = _load_resolver(root)
-    empty: dict = {"artifacts": {}}
-    archived = {"artifacts": {"archive": f"docs/archive/{SLUG}/report.json"}}
-
     _check(resolve, "start", {}, "spec", "start → spec")
-    _check(resolve, "spec", empty, "gherkin", "spec → gherkin")
-    _check(resolve, "gherkin", empty, "subtasks", "gherkin → subtasks")
-    _check(resolve, "execute", empty, "review", "execute → review")
-    _check(resolve, "review", empty, "acceptance", "review → acceptance")
-    _check(resolve, "acceptance", empty, "sync", "acceptance → sync")
-    _check(resolve, "fix", empty, "execute", "fix → execute")
-    _check(resolve, "archive", empty, "sync", "archive → sync (second pass)")
-    _check(resolve, "integrate", empty, "close", "integrate → close")
+    _check(resolve, "spec", EMPTY, "gherkin", "spec → gherkin")
+    _check(resolve, "gherkin", EMPTY, "subtasks", "gherkin → subtasks")
+    _check(resolve, "execute", EMPTY, "review", "execute → review")
+    _check(resolve, "review", EMPTY, "acceptance", "review → acceptance")
+    _check(resolve, "acceptance", EMPTY, "sync", "acceptance → sync")
+    _check(resolve, "fix", EMPTY, "execute", "fix → execute")
+    _check(resolve, "archive", EMPTY, "sync", "archive → sync (second pass)")
+    _check(resolve, "integrate", EMPTY, "close", "integrate → close")
 
-    _check(resolve, "sync", empty, "archive", "first sync → archive")
-    _check(resolve, "sync", archived, "integrate", "second sync → integrate")
 
-    _check(resolve, "done", empty, None, "done has no successor")
-    _check(resolve, "nonsense", empty, None, "unknown step resolves to None")
-    print("smoke-routing-next-step: ok")
+def test_given_a_status_without_archive_when_resolving_sync_then_next_step_is_archive(
+    root: Path,
+) -> None:
+    """Given a status without archive, when resolving sync, then next step is archive."""
+    _check(_load_resolver(root), "sync", EMPTY, "archive", "first sync → archive")
+
+
+def test_given_a_status_with_archive_when_resolving_sync_then_next_step_is_integrate(
+    root: Path,
+) -> None:
+    """Given a status with archive, when resolving sync, then next step is integrate."""
+    _check(_load_resolver(root), "sync", ARCHIVED, "integrate", "second sync → integrate")
+
+
+def test_given_the_done_step_when_resolving_next_step_then_there_is_no_successor(
+    root: Path,
+) -> None:
+    """Given the done step, when resolving next step, then there is no successor."""
+    _check(_load_resolver(root), "done", EMPTY, None, "done has no successor")
+
+
+def test_given_an_unknown_step_when_resolving_next_step_then_it_resolves_to_none(
+    root: Path,
+) -> None:
+    """Given an unknown step, when resolving next step, then it resolves to none."""
+    _check(_load_resolver(root), "nonsense", EMPTY, None, "unknown step resolves to None")

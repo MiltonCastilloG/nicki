@@ -17,6 +17,7 @@ Document bodies live as separate files; status holds **position**, document **po
 | `scope` | Yes | Worktree path |
 | `artifacts` | Yes | Paths to **document** files |
 | `open_questions` | Yes | Blockers; empty array when unblocked |
+| `review` | No | `{"fixes": [...]}` — suggested fix lines from the last review, for a later run to read once the user approves |
 
 ## `meta`
 
@@ -32,7 +33,7 @@ Document bodies live as separate files; status holds **position**, document **po
 | `slug` | Yes | Worktree folder slug |
 | `project` | No | Managed project name |
 | `title` | No | Short title |
-| `original` | Yes | Short slug or one-line title after gherkin; start slug until then |
+| `original` | Yes | One-line title (never the long start text); slug when none given |
 | `type` | No | `feature`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf` |
 | `current_step` | Yes | Step Nicki is on or just completed |
 | `next_step` | Yes | Next step Nicki should propose — **workflow source of truth** |
@@ -68,6 +69,8 @@ Worktree-relative pointers to **document** outputs only. Gates resolve `worktree
 | `spec` | No | Spec JSON path |
 | `subtasks` | No | Subtask markdown path |
 | `archive` | No | `docs/archive/<slug>/report.json` |
+
+After the archive step, `spec` and `subtasks` are removed (archive deleted those files; the archive folder holds the record).
 
 No `sync` / `integrate` / `review_validation` / `review_input` pointers.
 

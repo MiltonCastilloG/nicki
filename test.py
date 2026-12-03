@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import inspect
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +28,7 @@ from tests.smoke import (  # noqa: E402
     routing_write,
     rule_drift,
     status_boundary,
+    status_repairs,
     status_update,
     status_vocabulary,
 )
@@ -38,6 +41,7 @@ MODULES = [
     ("status_update", status_update),
     ("status_vocabulary", status_vocabulary),
     ("status_boundary", status_boundary),
+    ("status_repairs", status_repairs),
     ("readiness_mapping", readiness_mapping),
     ("routing_next_step", routing_next_step),
     ("routing_write", routing_write),
@@ -49,11 +53,51 @@ MODULES = [
 ]
 
 
+GHERKIN_NAME = re.compile(r"^test_given_.+_when_.+_then_.+$")
+
+
+def _slug(sentence: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", sentence.lower()).strip("_")
+
+
+def _scenarios(module) -> list:
+    """Return the module's `test_*` functions in definition order."""
+    return [
+        fn
+        for name, fn in vars(module).items()
+        if name.startswith("test_") and inspect.isfunction(fn) and fn.__module__ == module.__name__
+    ]
+
+
+def _title(fn) -> str:
+    """Strict Gherkin check: snake_case name and a matching one-line docstring."""
+    doc = (fn.__doc__ or "").strip()
+    if not GHERKIN_NAME.match(fn.__name__):
+        raise SystemExit(f"bad scenario name (need test_given_*_when_*_then_*): {fn.__name__}")
+    if not re.match(r"^Given .+, when .+, then .+\.$", doc):
+        raise SystemExit(f"bad scenario docstring (need 'Given ..., when ..., then ...'): {fn.__name__}")
+    if _slug(doc) != fn.__name__[len("test_"):]:
+        raise SystemExit(f"docstring does not match function name: {fn.__name__}")
+    return doc
+
+
 def main() -> int:
+    count = 0
     for name, module in MODULES:
         print(f"==> {name}")
-        module.run(ROOT)
-    print("test: all smoke passed")
+        scenarios = _scenarios(module)
+        if not scenarios:
+            raise SystemExit(f"{name}: no test_given_*_when_*_then_* scenarios found")
+        for fn in scenarios:
+            title = _title(fn)
+            try:
+                fn(ROOT)
+            except BaseException:
+                print(f"  FAIL {title}")
+                raise
+            print(f"  PASS {title}")
+            count += 1
+    print(f"test: all smoke passed ({count} scenarios)")
     return 0
 
 
