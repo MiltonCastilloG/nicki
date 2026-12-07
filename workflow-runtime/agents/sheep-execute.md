@@ -1,7 +1,7 @@
 ---
 name: sheep-execute
 description: "Nicki sheep. Path only. Skill: execute-plan."
-model: inherit
+model: sonnet
 readonly: false
 is_background: false
 ---
