@@ -32,7 +32,7 @@ Prereq: `docs/archive/<slug>/report.json`, `report.md`, and `story.md` exist.
 workflow-runtime/skills/close-scope/scripts/unregister-global-status.sh "<workspace_root>" "<task_id>"
 ```
 
-`task_id` from status or registry. No file → script skips (exit 0).
+`task_id` is the full registry key `<project>:<id>` (e.g. `project-jung:1`) — the key in `global-status.json` `tasks`, never the bare numeric id from status. No file → script skips (exit 0). Unknown key → exit 1, nothing written: stop and report; do **not** go on to teardown.
 
 ## 3. Teardown
 
